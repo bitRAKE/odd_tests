@@ -1,0 +1,2 @@
+A='db "A=",39,A,39,";import os;os.write(1,(A[4:6]+repr(A)+A[17:101]+chr(10)+A[107:114]).encode());A=A[9]",10,"eval(A)"';import os;os.write(1,(A[4:6]+repr(A)+A[17:101]+chr(10)+A[107:114]).encode());A=A[9]
+eval(A)

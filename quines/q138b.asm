@@ -1,0 +1,3 @@
+DB 'i\jkXikflk![Y79[Y7>9CXCJPCHGC>cfX[7XQ;7]ifd7G>CHGC>\mXc7jki`e^7XD?DH@YjnXg7;F;]]AIJ>'
+LOAD A:$ FROM 0
+EVAL STRING A-(-1)BSWAP $/$FF*23
