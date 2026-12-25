@@ -23,6 +23,7 @@ difficulty, building up your understanding step by step.
 | `q138b.asm` | decode from output | restartout, load |
 | `q075a.asm` | macro argument | macro, `&`, `` ` `` |
 | `q038b.asm` | use before definition | forward reference, passes |
+| `q474a.asm` | compressed tokens | transform, publish, match loop |
 | `q211a.asm` | fasmg + Python | two languages, one file |
 | `q211b.cmd` | fasmg + cmd | names, unnamed symbol, line endings |
 
@@ -604,7 +605,141 @@ value is code.
 
 ---
 
-## Part 3 — Two languages, one file
+## Part 3 — Compression
+
+### q474a — A Compressed Quine
+
+`q474a.asm`:
+```asm
+n:
+calminstruction q d&
+compute i,0
+match t r,d
+a:
+arrange s,=n.i
+publish s,t
+compute i,i+1
+match l ! r,r
+jno z
+transform l,n
+match t s?,l
+stringify l
+emit lengthof l,l
+emit 1,10
+jump a
+z:
+arrange d,r d
+stringify d
+emit lengthof d,d
+end calminstruction
+q !n:!calminstruction q d&!compute i,0!match t r,d!a:!arrange s,=n.i!publish s,t!?3 i,i+1!?4 l ?0 r,r!jno z!transform l,n!?4 t s?,l!stringify l!emit lengthof l,l!?14 1,10!jump a!z:!?6 d,r d!?13 d!?14 lengthof d,d!end ?2!q
+```
+
+The last line is the program's own text, compressed. The first word of every line goes into
+a table, and later uses can be a short reference such as `?14`. There is no separate
+dictionary: the data *is* the dictionary.
+
+#### One loop
+
+Each trip around the loop stores one table entry and prints one line:
+
+1. **Store.** `arrange` builds the name `n.0`, `n.1`, `n.2`, ... from the counter `i`, and
+   `publish` saves the token `t` under it.
+2. **Split.** `match l ! r,r` takes the next line, with `!` standing for a newline.
+3. **Translate.** `transform l,n` replaces every name in the line that is defined in
+   namespace `n`.
+4. **Remember.** `match t s?,l` picks out the line's first token, ready to be stored.
+5. **Print** the line.
+
+So a word's number is simply its line number:
+
+| line | 1 | 2 | 3 | 4 | 6 | 13 | 14 |
+|---|---|---|---|---|---|---|---|
+| first token | `n` | `calminstruction` | `compute` | `match` | `arrange` | `stringify` | `emit` |
+
+Only first tokens are *stored*, but a reference can appear anywhere, because `transform`
+works on the whole line. That is how `end ?2` becomes `end calminstruction`. Everything else
+in the line, including its spacing, is left alone.
+
+**Numbers as names.** A name can't normally start with a digit, because `14` alone is a
+number. After a dot, or after `?`, it can. That is why a reference is written `?14`, and why
+the plain number in `emit 1,10` is safe.
+
+**The separator hides itself.** The line `match l ! r,r` contains a `!` that is *not* a
+newline. The data therefore begins with an extra `!`, which `match t r,d` removes before the
+loop, making it entry 0. The awkward `!` can then be written `?0`, and only turns into `!`
+after the lines have been split.
+
+**Why `n:` comes first.** `transform` only works if its namespace already exists when the
+instruction is defined. The label creates it.
+
+`define n n` is the more general way to do this. It gives `n` a symbolic value (its own
+name), so `arrange` can insert it and `=n.i` can be written `n.i`. With only a label, `n.i`
+is an error. That version is also a quine, at 488 bytes.
+
+#### Does it pay?
+
+| version | bytes |
+|---|---|
+| this quine | 474 |
+| same program, only the `!` reference kept | 511 |
+| no table at all, lines separated by `!!` | 359 |
+
+The compression works: 254 bytes of code are stored in 219. But the table-building code has to
+be stored as well, and in a program this short it costs more than it saves. The next section
+shows when that changes.
+
+**What this teaches:** `match` as a tokenizer, `publish` with computed names, `transform`
+with a namespace, names versus numbers.
+
+---
+
+### Copy, compress or intercept
+
+A quine has to get its own text from somewhere. The ones in this guide that don't read their
+own file use one of three ways:
+
+| approach | example | where the text comes from |
+|---|---|---|
+| copy | `q038a`, `q281a` | a second copy, stored as data |
+| compress | `q474a` | a second copy, made smaller |
+| intercept | `q138a` | the source itself, caught as it is assembled |
+
+`q474a` and `q138a` are nearly the same loop:
+
+| step | `q138a` | `q474a` |
+|---|---|---|
+| get a line | the assembler hands it over (`?!`) | `match l ! r,r` cuts it from the data |
+| print it | `stringify`, `emit` | `stringify`, `emit` |
+| use it | `assemble n` runs it | `publish` stores its first token |
+| carry state | `take b,n` | `i` and the names in `n` |
+
+**Intercepting is the economical one.** Compression makes the second copy smaller; the
+interceptor doesn't need one. A line added to its body costs only its own length, because
+the new line is caught and printed like all the others.
+
+**Compressing is the flexible one.** The interceptor does one job: it sees each line once, in
+order, as it goes past, and must run it as well as print it. In `q474a` the program is a
+*value*. It is all available before anything is printed, and none of it has to be run. The
+same loop could reorder the lines, change them, read them twice, or unpack text that isn't
+part of the program at all.
+
+The more such a program does, the better the table pays. Adding lines of ordinary CALM code
+to `q474a`, and to the version with no table, gave these sizes:
+
+| extra lines | with table | no table |
+|---|---|---|
+| 0 | 474 | 359 |
+| 14 | 752 | 725 |
+| 20 | 872 | 883 |
+| 44 | 1352 | 1515 |
+
+The table is a fixed cost, while every repeated word saves a little more. Here it breaks even
+at just under 20 extra lines. The exact point depends on how repetitive those lines are.
+
+---
+
+## Part 4 — Two languages, one file
 
 ### q211a — fasmg and Python
 
@@ -695,7 +830,7 @@ namespace, comments, line endings.
 Use the included test script to confirm each quine's output matches its source:
 
 ```
-_test q000a.asm q013a.asm q038a.asm q038b.asm q075a.asm q090a.asm q138a.asm q138b.asm q211a.asm q211b.cmd q281a.asm q457a.asm q521a.asm q569a.asm
+_test q000a.asm q013a.asm q038a.asm q038b.asm q075a.asm q090a.asm q138a.asm q138b.asm q211a.asm q211b.cmd q281a.asm q457a.asm q474a.asm q521a.asm q569a.asm
 ```
 
 The script assembles each file with `fasmg` and uses `fc /B` (binary compare) to verify.
@@ -735,10 +870,10 @@ stringify                                                           *
 assemble                                                            *
 ```
 
-Parts 2 and 3:
+Part 2 onward:
 
 ```
-                  q038a   q090a   q138b   q075a   q038b   q211a   q211b
+                  q038a   q090a   q138b   q075a   q038b   q211a   q211b   q474a
 eval                *       *       *               *       *       *
 string variable     *       *       *               *       *       *
 string arithmetic           *       *
@@ -747,6 +882,9 @@ restartout                          *
 macro / &                                   *
 ` (to string)                               *
 multi-pass                                          *
+calminstruction                                                             *
+match / publish                                                             *
+transform                                                                   *
 ```
 
 ---
